@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 from datetime import timedelta
 
 from homeassistant.components import modbus
@@ -17,6 +18,8 @@ from .vendor.modern import TerraCharger, UpdateReport
 _LOGGER = logging.getLogger(__name__)
 
 FIRST_CONNECT_TIMEOUT = 20  # seconds, only until the link has worked once
+FALLBACK_LIMIT_INVALID = 255.0
+FALLBACK_REPAIR_INTERVAL = 300  # seconds between repair attempts
 
 
 class TerraDataUpdateCoordinator(DataUpdateCoordinator[TerraCharger]):
@@ -36,6 +39,8 @@ class TerraDataUpdateCoordinator(DataUpdateCoordinator[TerraCharger]):
         self.charger: TerraCharger | None = None
         self._connected = False
         self._ever_connected = False
+        self._fallback_repair_next_attempt = 0.0
+        self._fallback_repair_logged = False
 
     @property
     def endpoint(self) -> str:
@@ -45,6 +50,8 @@ class TerraDataUpdateCoordinator(DataUpdateCoordinator[TerraCharger]):
     def _connection_failed(self, err: Exception) -> UpdateFailed:
         """Log a lost connection once and return the error to raise."""
         self._connected = False
+        self._fallback_repair_next_attempt = 0.0
+        self._fallback_repair_logged = False
         reason = str(err) or f"no answer within {FIRST_CONNECT_TIMEOUT} seconds"
         # Log the first failure of an outage only, so a charger that stays
         # offline does not fill the log every update interval.
@@ -66,6 +73,37 @@ class TerraDataUpdateCoordinator(DataUpdateCoordinator[TerraCharger]):
             raise UpdateFailed(f"Failed parsing blocks: {report.failed}")
         if report.failed:
             _LOGGER.debug("Non-critical Modbus read failures: %s", report.failed)
+
+    async def _async_repair_fallback_limit(self) -> None:
+        """Rewrite an unexpected 255 A fallback limit to the safe 0 A.
+
+        The charger can report 255 after a communication recovery. Writing
+        0 A keeps it paused instead of applying an unlimited fallback.
+        """
+        if self.charger is None:
+            return
+
+        now = time.monotonic()
+        if now < self._fallback_repair_next_attempt:
+            return
+
+        self._fallback_repair_next_attempt = now + FALLBACK_REPAIR_INTERVAL
+        if not self._fallback_repair_logged:
+            self._fallback_repair_logged = True
+            _LOGGER.warning(
+                "ABB Terra Charger at %s reports fallback current limit 255 A; "
+                "rewriting it to 0 A",
+                self.endpoint,
+            )
+
+        try:
+            await self.charger.async_write_fallback_limit(0.0)
+        except Exception as err:  # noqa: BLE001 - keep polling if repair fails
+            _LOGGER.warning(
+                "Could not rewrite the fallback current limit at %s: %s",
+                self.endpoint,
+                err,
+            )
 
     async def _async_update_data(self) -> TerraCharger:
         """Update data via library."""
@@ -100,4 +138,13 @@ class TerraDataUpdateCoordinator(DataUpdateCoordinator[TerraCharger]):
             _LOGGER.info("Connected to the ABB Terra Charger at %s", self.endpoint)
         elif not self.last_update_success:
             _LOGGER.info("Connection to the ABB Terra Charger at %s restored", self.endpoint)
+
+        if (
+            self.charger is not None
+            and self.charger.settings.fallback_limit == FALLBACK_LIMIT_INVALID
+        ):
+            await self._async_repair_fallback_limit()
+        else:
+            self._fallback_repair_next_attempt = 0.0
+            self._fallback_repair_logged = False
         return self.charger

@@ -17,6 +17,9 @@ limit and start/stop controls as native Home Assistant entities.
 - `Energy Delivered` accumulates across charging sessions and survives Home Assistant restarts
 - Charging state and plug detection as binary sensors
 - Settable charging current limit (0–32 A)
+- Fallback current limit defaults to `0 A`; if the charger reports the
+  out-of-range `255 A` after a communication recovery, the integration rewrites
+  it to `0 A`
 - Start / stop charging session buttons and an on/pause charging switch
 - Serial number and firmware version reported as device information
 
@@ -116,7 +119,7 @@ existing entity IDs.
 | Entity | Range | Unit | Notes |
 |---|---|---|---|
 | Charging Current Limit | 0–32 | A | Sets the charging current limit |
-| Fallback Current Limit | 0–32 | A | Current applied when the charger loses the smart meter link; `0` pauses instead of charging |
+| Fallback Current Limit | 0–32 | A | Current applied when the charger loses the smart meter link; `0` pauses instead of charging. A `255 A` readback after communication recovery is rewritten to `0 A` |
 
 ### Buttons
 
@@ -168,6 +171,13 @@ session reset, which adds nothing and does not lower the total.
 The coordinator logs the failure once. Check Home Assistant logs for
 `Cannot connect to the ABB Terra Charger at <host>:<port>` and verify the charger
 is still on the network.
+
+**Fallback Current Limit shows 255 A**
+
+The charger can report the out-of-range value `255 A` after communication
+recovers. The integration detects this on the next poll, writes `0 A` back to
+the charger, and logs a warning. If it stays at 255, check the log for a failed
+repair write; the integration retries at most every 5 minutes.
 
 **Entity IDs changed after renaming the device**
 

@@ -84,6 +84,15 @@ name. All entities belong to a single device reporting manufacturer `ABB`,
 model `Terra Charger`, plus the serial number and firmware version read from the
 unit.
 
+## Fallback current limit
+
+The `Fallback Current Limit` number sets the current the charger applies when it
+loses the smart meter link. `0 A` keeps it paused instead of charging.
+
+After a communication recovery the charger can report the out-of-range value
+`255 A`. The integration detects this on the next poll, rewrites the setting to
+`0 A`, and logs a warning. If the value stays at 255, check the log for a failed
+repair write; the integration retries at most every 5 minutes.
 
 ## Troubleshooting
 
