@@ -57,6 +57,7 @@ config/
         ├── config_flow.py
         ├── const.py
         ├── coordinator.py
+        ├── entity.py
         ├── manifest.json
         ├── number.py
         ├── sensor.py
@@ -72,17 +73,19 @@ Restart Home Assistant.
 ## Configuration
 
 Add the integration from **Settings → Devices & services → Add integration →
-ABB Terra Charger**. The config flow proves the connection by reading a register
-before the entry is created, so a wrong host, port or unit ID fails immediately.
+ABB Terra Charger**. The config flow reads the charger's serial number to prove
+the connection and to prevent adding the same charger twice, so a wrong host,
+port or unit ID fails immediately.
 
 | Option | Default | Description |
 |---|---|---|
-| Host |  | Charger IP address |
+| Host |  | Charger IP address or hostname |
 | Port | `502` | Modbus TCP port |
 | Unit ID | `1` | Modbus unit / slave ID |
 
-One config entry per charger. The entry is titled
-`ABB Terra Charger (<host>)`.
+One config entry per charger, identified by its serial number. The entry is
+titled `ABB Terra Charger (<serial number>)`, so it stays valid if the charger's
+IP address changes.
 
 ## Entities
 

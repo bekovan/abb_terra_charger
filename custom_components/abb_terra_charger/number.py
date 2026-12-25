@@ -1,23 +1,23 @@
 """Number platform for ABB Terra Charger."""
 
 from homeassistant.components.number import NumberEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfElectricCurrent
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
-from .coordinator import TerraDataUpdateCoordinator
+from .coordinator import TerraChargerConfigEntry, TerraDataUpdateCoordinator
+from .entity import TerraChargerEntity
+
+PARALLEL_UPDATES = 1
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: TerraChargerConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the number platform."""
-    coordinator: TerraDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
     async_add_entities(
         [
             TerraCurrentLimitNumber(coordinator),
@@ -26,13 +26,9 @@ async def async_setup_entry(
     )
 
 
-class TerraCurrentLimitNumber(
-    CoordinatorEntity[TerraDataUpdateCoordinator], NumberEntity
-):
+class TerraCurrentLimitNumber(TerraChargerEntity, NumberEntity):
     """Representation of a Terra Charger current limit number."""
-    
-    _attr_has_entity_name = True
-    
+
     def __init__(self, coordinator: TerraDataUpdateCoordinator) -> None:
         """Initialize the number."""
         super().__init__(coordinator)
@@ -42,17 +38,9 @@ class TerraCurrentLimitNumber(
         self._attr_native_max_value = 32.0
         self._attr_native_step = 1.0
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_current_limit"
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, coordinator.config_entry.entry_id)},
-            "name": "ABB Terra Charger",
-            "manufacturer": "ABB",
-            "model": "Terra Charger",
-            "sw_version": getattr(coordinator.data.readings, "firmware_version", None) if coordinator.data else None,
-            "serial_number": getattr(coordinator.data.readings, "serial_number", None) if coordinator.data else None,
-        }
 
     @property
-    def native_value(self):
+    def native_value(self) -> float | None:
         """Return the current value."""
         if self.coordinator.data is None:
             return None
@@ -64,12 +52,8 @@ class TerraCurrentLimitNumber(
         await self.coordinator.async_request_refresh()
 
 
-class TerraFallbackLimitNumber(
-    CoordinatorEntity[TerraDataUpdateCoordinator], NumberEntity
-):
+class TerraFallbackLimitNumber(TerraChargerEntity, NumberEntity):
     """Representation of a Terra Charger fallback current limit number."""
-
-    _attr_has_entity_name = True
 
     def __init__(self, coordinator: TerraDataUpdateCoordinator) -> None:
         """Initialize the number."""
@@ -80,17 +64,9 @@ class TerraFallbackLimitNumber(
         self._attr_native_max_value = 32.0
         self._attr_native_step = 1.0
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_fallback_limit"
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, coordinator.config_entry.entry_id)},
-            "name": "ABB Terra Charger",
-            "manufacturer": "ABB",
-            "model": "Terra Charger",
-            "sw_version": getattr(coordinator.data.readings, "firmware_version", None) if coordinator.data else None,
-            "serial_number": getattr(coordinator.data.readings, "serial_number", None) if coordinator.data else None,
-        }
 
     @property
-    def native_value(self):
+    def native_value(self) -> float | None:
         """Return the current value."""
         if self.coordinator.data is None:
             return None

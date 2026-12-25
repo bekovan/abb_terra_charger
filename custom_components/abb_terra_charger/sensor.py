@@ -5,7 +5,6 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     UnitOfElectricCurrent,
     UnitOfElectricPotential,
@@ -15,10 +14,11 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
-from .coordinator import TerraDataUpdateCoordinator
+from .coordinator import TerraChargerConfigEntry, TerraDataUpdateCoordinator
+from .entity import TerraChargerEntity
+
+PARALLEL_UPDATES = 0
 
 CHARGER_STATE_OPTIONS = [
     "Idle",
@@ -45,29 +45,13 @@ CHARGER_STATE_MAP = {
 }
 
 
-def _device_info(coordinator: TerraDataUpdateCoordinator) -> dict:
-    """Return the device information shared by the charger entities."""
-    return {
-        "identifiers": {(DOMAIN, coordinator.config_entry.entry_id)},
-        "name": "ABB Terra Charger",
-        "manufacturer": "ABB",
-        "model": "Terra Charger",
-        "sw_version": (
-            coordinator.data.readings.firmware_version if coordinator.data else None
-        ),
-        "serial_number": (
-            coordinator.data.readings.serial_number if coordinator.data else None
-        ),
-    }
-
-
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: TerraChargerConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the sensor platform."""
-    coordinator: TerraDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
     async_add_entities(
         [
             TerraSensor(
@@ -93,7 +77,6 @@ async def async_setup_entry(
                 None,
                 None,
                 0,
-                SensorStateClass.MEASUREMENT,
             ),
             TerraSensor(
                 coordinator,
@@ -184,10 +167,8 @@ async def async_setup_entry(
     )
 
 
-class TerraSensor(CoordinatorEntity[TerraDataUpdateCoordinator], SensorEntity):
+class TerraSensor(TerraChargerEntity, SensorEntity):
     """Representation of a Terra Charger sensor."""
-
-    _attr_has_entity_name = True
 
     def __init__(
         self,
@@ -208,12 +189,11 @@ class TerraSensor(CoordinatorEntity[TerraDataUpdateCoordinator], SensorEntity):
         self._attr_suggested_display_precision = precision
         self._attr_state_class = state_class
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{attribute}"
-        self._attr_device_info = _device_info(coordinator)
         if attribute == "charging_state":
             self._attr_options = CHARGER_STATE_OPTIONS
 
     @property
-    def native_value(self):
+    def native_value(self) -> str | int | float | None:
         """Return the native value of the sensor."""
         if self.coordinator.data is None:
             return None
@@ -242,9 +222,7 @@ class _EnergyRestoreData(ExtraStoredData):
         return {"total": self.total, "session": self.session}
 
 
-class TerraEnergySensor(
-    CoordinatorEntity[TerraDataUpdateCoordinator], SensorEntity, RestoreEntity
-):
+class TerraEnergySensor(TerraChargerEntity, SensorEntity, RestoreEntity):
     """Cumulative energy delivered across charging sessions.
 
     The charger only reports the energy of the current session (register 401Eh),
@@ -252,7 +230,6 @@ class TerraEnergySensor(
     and persist it, so the value keeps increasing across sessions and restarts.
     """
 
-    _attr_has_entity_name = True
     _attr_device_class = SensorDeviceClass.ENERGY
     _attr_native_unit_of_measurement = UnitOfEnergy.WATT_HOUR
     _attr_suggested_display_precision = 0
@@ -269,7 +246,6 @@ class TerraEnergySensor(
         self._attribute = attribute
         self._attr_name = name
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{attribute}"
-        self._attr_device_info = _device_info(coordinator)
         self._total_energy: float | None = None
         self._last_session_energy: float | None = None
 

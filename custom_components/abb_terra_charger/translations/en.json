@@ -8,11 +8,19 @@
           "host": "Host",
           "port": "Port",
           "unit_id": "Unit ID"
+        },
+        "data_description": {
+          "host": "The IP address or hostname of your ABB Terra Charger.",
+          "port": "The Modbus TCP port of the charger (usually 502).",
+          "unit_id": "The Modbus unit ID of the charger (usually 1)."
         }
       }
     },
     "error": {
       "cannot_connect": "Cannot connect to the charger. Check the host, port and unit ID, and that Modbus TCP is enabled."
+    },
+    "abort": {
+      "already_configured": "This ABB Terra Charger is already configured."
     }
   }
 }

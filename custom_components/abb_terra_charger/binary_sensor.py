@@ -1,13 +1,13 @@
 """Binary sensor platform for ABB Terra Charger."""
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
-from .coordinator import TerraDataUpdateCoordinator
+from .coordinator import TerraChargerConfigEntry, TerraDataUpdateCoordinator
+from .entity import TerraChargerEntity
+
+PARALLEL_UPDATES = 0
 
 CHARGING_STATES = (4, 132)
 PLUGGED_IN_STATES = (1, 2, 3, 4, 129, 130, 132, 133)
@@ -15,11 +15,11 @@ PLUGGED_IN_STATES = (1, 2, 3, 4, 129, 130, 132, 133)
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: TerraChargerConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the binary sensor platform."""
-    coordinator: TerraDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
     async_add_entities(
         [
             TerraBinarySensor(
@@ -38,12 +38,8 @@ async def async_setup_entry(
     )
 
 
-class TerraBinarySensor(
-    CoordinatorEntity[TerraDataUpdateCoordinator], BinarySensorEntity
-):
+class TerraBinarySensor(TerraChargerEntity, BinarySensorEntity):
     """Representation of a Terra Charger charging state binary sensor."""
-
-    _attr_has_entity_name = True
 
     def __init__(
         self,
@@ -57,18 +53,6 @@ class TerraBinarySensor(
         self._attr_name = name
         self._active_states = active_states
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{key}"
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, coordinator.config_entry.entry_id)},
-            "name": "ABB Terra Charger",
-            "manufacturer": "ABB",
-            "model": "Terra Charger",
-            "sw_version": (
-                coordinator.data.readings.firmware_version if coordinator.data else None
-            ),
-            "serial_number": (
-                coordinator.data.readings.serial_number if coordinator.data else None
-            ),
-        }
 
     @property
     def is_on(self) -> bool | None:
